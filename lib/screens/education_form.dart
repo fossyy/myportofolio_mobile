@@ -1,12 +1,19 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:myportofolio_mobile/models/education.dart';
+import 'package:myportofolio_mobile/services/api_client.dart';
+import 'package:myportofolio_mobile/services/auth_state.dart';
 import 'package:myportofolio_mobile/utils/validators.dart';
+import 'package:myportofolio_mobile/widgets/auth_guard.dart';
 import 'package:myportofolio_mobile/widgets/left_drawer.dart';
 import 'package:myportofolio_mobile/widgets/summary_dialog.dart';
+import 'package:provider/provider.dart';
 
 class EducationFormPage extends StatefulWidget {
-  const EducationFormPage({super.key});
+  const EducationFormPage({this.initial, this.popOnSave = false, super.key});
+
+  final Education? initial;
+  final bool popOnSave;
 
   @override
   State<EducationFormPage> createState() => _EducationFormPageState();
@@ -21,6 +28,21 @@ class _EducationFormPageState extends State<EducationFormPage> {
   final _endYearController = TextEditingController();
 
   bool _isOngoing = false;
+  bool _isSubmitting = false;
+
+  bool get _isEditing => widget.initial != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = widget.initial;
+    if (initial == null) return;
+    _qualificationController.text = initial.qualification;
+    _institutionController.text = initial.institution;
+    _startYearController.text = '${initial.startYear}';
+    _endYearController.text = initial.endYear?.toString() ?? '';
+    _isOngoing = initial.isOngoing;
+  }
 
   @override
   void dispose() {
@@ -82,6 +104,11 @@ class _EducationFormPageState extends State<EducationFormPage> {
       return;
     }
 
+    final loggedIn = await ensureLoggedIn(context);
+    if (!loggedIn || !mounted) return;
+    final token = context.read<AuthState>().token;
+    if (token == null) return;
+
     final education = Education(
       qualification: _qualificationController.text.trim(),
       institution: _institutionController.text.trim(),
@@ -89,18 +116,47 @@ class _EducationFormPageState extends State<EducationFormPage> {
       endYear: _isOngoing ? null : int.parse(_endYearController.text.trim()),
     );
 
-    await showSummaryDialog(
-      context: context,
-      title: 'Edukasi berhasil disimpan!',
-      entries: {
-        'Kualifikasi': education.qualification,
-        'Institusi': education.institution,
-        'Periode': education.period,
-      },
-    );
+    setState(() {
+      _isSubmitting = true;
+    });
 
-    if (mounted) {
-      _resetForm();
+    try {
+      final apiClient = context.read<ApiClient>();
+      final id = widget.initial?.id;
+      final saved = id == null
+          ? await apiClient.createEducation(education, token: token)
+          : await apiClient.updateEducation(id, education, token: token);
+      if (!mounted) return;
+
+      setState(() {
+        _isSubmitting = false;
+      });
+
+      await showSummaryDialog(
+        context: context,
+        title: 'Edukasi berhasil disimpan!',
+        entries: {
+          'Kualifikasi': saved.qualification,
+          'Institusi': saved.institution,
+          'Periode': saved.period,
+        },
+      );
+      if (!mounted) return;
+
+      if (widget.popOnSave) {
+        Navigator.pop(context, true);
+      } else {
+        _resetForm();
+      }
+    } catch (error) {
+      if (!mounted) return;
+      await handleApiError(context, error, action: 'menyimpan edukasi');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+        });
+      }
     }
   }
 
@@ -110,9 +166,9 @@ class _EducationFormPageState extends State<EducationFormPage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text(
-          'Add Education Form',
-          style: TextStyle(fontWeight: FontWeight.bold),
+        title: Text(
+          _isEditing ? 'Edit Education Form' : 'Add Education Form',
+          style: const TextStyle(fontWeight: FontWeight.bold),
         ),
         backgroundColor: colorScheme.primary,
         foregroundColor: Colors.white,
@@ -198,8 +254,17 @@ class _EducationFormPageState extends State<EducationFormPage> {
                         foregroundColor: Colors.white,
                         minimumSize: const Size.fromHeight(48.0),
                       ),
-                      onPressed: _submit,
-                      child: const Text('Simpan'),
+                      onPressed: _isSubmitting ? null : _submit,
+                      child: _isSubmitting
+                          ? const SizedBox(
+                              height: 20,
+                              width: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Text('Simpan'),
                     ),
                   ],
                 ),

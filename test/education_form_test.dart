@@ -1,22 +1,21 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:myportofolio_mobile/models/education.dart';
 import 'package:myportofolio_mobile/screens/education_form.dart';
+import 'package:myportofolio_mobile/screens/login_screen.dart';
 
-Future<void> pumpForm(WidgetTester tester, {Size size = const Size(360, 720)}) {
-  tester.view.physicalSize = size;
-  tester.view.devicePixelRatio = 1.0;
-  addTearDown(tester.view.resetPhysicalSize);
-  addTearDown(tester.view.resetDevicePixelRatio);
+import 'helpers/fake_backend.dart';
 
-  return tester.pumpWidget(
-    MaterialApp(
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo),
-        useMaterial3: true,
-      ),
-      home: const EducationFormPage(),
-    ),
-  );
+Future<void> pumpForm(
+  WidgetTester tester, {
+  Size size = const Size(360, 720),
+  FakeBackend? backend,
+  String? token = validToken,
+  Widget form = const EducationFormPage(),
+}) {
+  return pumpScreen(tester, form, backend: backend, token: token, size: size);
 }
 
 Finder field(String label) => find.widgetWithText(TextFormField, label);
@@ -160,5 +159,101 @@ void main() {
     await tester.ensureVisible(find.text('Simpan'));
     await tester.pumpAndSettle();
     expect(find.text('Simpan').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('mengirim POST terautentikasi ke API saat Simpan', (
+    tester,
+  ) async {
+    final backend = FakeBackend(education: []);
+    await pumpForm(tester, backend: backend);
+
+    await tester.enterText(field('Kualifikasi'), 'S1 Ilmu Komputer');
+    await tester.enterText(field('Institusi'), 'Universitas Indonesia');
+    await tester.enterText(field('Tahun Mulai'), '2025');
+    await tapVisible(tester, find.text('Masih berlangsung'));
+    await tapVisible(tester, find.text('Simpan'));
+
+    final post = backend.requests.singleWhere((r) => r.method == 'POST');
+    expect(post.url.path, '/api/v1/education/');
+    expect(post.headers['Authorization'], 'Token $validToken');
+    expect(jsonDecode(post.body), {
+      'qualification': 'S1 Ilmu Komputer',
+      'institution': 'Universitas Indonesia',
+      'start_year': 2025,
+      'end_year': null,
+    });
+    expect(backend.education, hasLength(1));
+  });
+
+  testWidgets('meminta login sebelum menyimpan jika belum login', (
+    tester,
+  ) async {
+    final backend = FakeBackend(education: []);
+    await pumpForm(tester, backend: backend, token: null);
+
+    await tester.enterText(field('Kualifikasi'), 'S1 Ilmu Komputer');
+    await tester.enterText(field('Institusi'), 'Universitas Indonesia');
+    await tester.enterText(field('Tahun Mulai'), '2020');
+    await tester.enterText(field('Tahun Selesai'), '2024');
+    await tapVisible(tester, find.text('Simpan'));
+
+    expect(find.byType(LoginScreen), findsOneWidget);
+    expect(backend.requests.where((r) => r.method == 'POST'), isEmpty);
+  });
+
+  testWidgets('status 401 menghapus sesi dan membuka halaman login', (
+    tester,
+  ) async {
+    final backend = FakeBackend(education: [])..forcedStatus = 401;
+    await pumpForm(tester, backend: backend);
+
+    await tester.enterText(field('Kualifikasi'), 'S1 Ilmu Komputer');
+    await tester.enterText(field('Institusi'), 'Universitas Indonesia');
+    await tester.enterText(field('Tahun Mulai'), '2020');
+    await tester.enterText(field('Tahun Selesai'), '2024');
+    await tapVisible(tester, find.text('Simpan'));
+
+    expect(find.byType(LoginScreen), findsOneWidget);
+    expect(find.text('Sesi berakhir. Silakan login kembali.'), findsOneWidget);
+    expect(backend.education, isEmpty);
+  });
+
+  testWidgets('status 403 menampilkan SnackBar izin', (tester) async {
+    final backend = FakeBackend(education: [])..forcedStatus = 403;
+    await pumpForm(tester, backend: backend);
+
+    await tester.enterText(field('Kualifikasi'), 'S1 Ilmu Komputer');
+    await tester.enterText(field('Institusi'), 'Universitas Indonesia');
+    await tester.enterText(field('Tahun Mulai'), '2020');
+    await tester.enterText(field('Tahun Selesai'), '2024');
+    await tapVisible(tester, find.text('Simpan'));
+
+    expect(
+      find.text('Akunmu tidak memiliki izin untuk menyimpan edukasi.'),
+      findsOneWidget,
+    );
+    expect(find.byType(EducationFormPage), findsOneWidget);
+  });
+
+  testWidgets('mode edit mengisi form dan mengirim PATCH', (tester) async {
+    final backend = FakeBackend();
+    await pumpForm(
+      tester,
+      backend: backend,
+      form: EducationFormPage(
+        initial: Education.fromJson(FakeBackend.sampleEducation()),
+      ),
+    );
+
+    expect(find.text('Edit Education Form'), findsOneWidget);
+    final qualification = tester.widget<TextFormField>(field('Kualifikasi'));
+    expect(qualification.controller!.text, 'S1 Ilmu Komputer');
+
+    await tester.enterText(field('Institusi'), 'Fasilkom UI');
+    await tapVisible(tester, find.text('Simpan'));
+
+    final patch = backend.requests.singleWhere((r) => r.method == 'PATCH');
+    expect(patch.url.path, '/api/v1/education/1/');
+    expect(backend.education.single['institution'], 'Fasilkom UI');
   });
 }
