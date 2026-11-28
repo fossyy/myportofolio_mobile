@@ -1,22 +1,21 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:myportofolio_mobile/models/experience.dart';
 import 'package:myportofolio_mobile/screens/experience_form.dart';
+import 'package:myportofolio_mobile/screens/login_screen.dart';
 
-Future<void> pumpForm(WidgetTester tester, {Size size = const Size(360, 720)}) {
-  tester.view.physicalSize = size;
-  tester.view.devicePixelRatio = 1.0;
-  addTearDown(tester.view.resetPhysicalSize);
-  addTearDown(tester.view.resetDevicePixelRatio);
+import 'helpers/fake_backend.dart';
 
-  return tester.pumpWidget(
-    MaterialApp(
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo),
-        useMaterial3: true,
-      ),
-      home: const ExperienceFormPage(),
-    ),
-  );
+Future<void> pumpForm(
+  WidgetTester tester, {
+  Size size = const Size(360, 720),
+  FakeBackend? backend,
+  String? token = validToken,
+  Widget form = const ExperienceFormPage(),
+}) {
+  return pumpScreen(tester, form, backend: backend, token: token, size: size);
 }
 
 Finder field(String label) => find.widgetWithText(TextFormField, label);
@@ -186,5 +185,80 @@ void main() {
     await tester.ensureVisible(find.text('Simpan'));
     await tester.pumpAndSettle();
     expect(find.text('Simpan').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('mengirim POST dengan tanggal format YYYY-MM-DD', (tester) async {
+    final backend = FakeBackend(experiences: []);
+    await pumpForm(tester, backend: backend);
+    await fillRequired(tester);
+    await pickDay(tester, 'Tanggal Mulai', '10');
+    await tapVisible(tester, find.text('Masih berlangsung'));
+    await tapVisible(tester, find.text('Simpan'));
+
+    final post = backend.requests.singleWhere((r) => r.method == 'POST');
+    expect(post.url.path, '/api/v1/experiences/');
+    expect(post.headers['Authorization'], 'Token $validToken');
+    final body = jsonDecode(post.body) as Map<String, dynamic>;
+    expect(body.containsKey('id'), isFalse);
+    expect(body.containsKey('star_count'), isFalse);
+    expect(body['title'], 'Software Engineer Intern');
+    expect(body['category'], 'full-time');
+    expect(body['started_at'], matches(RegExp(r'^\d{4}-\d{2}-10$')));
+    expect(body['ended_at'], isNull);
+    expect(backend.experiences, hasLength(1));
+  });
+
+  testWidgets('meminta login sebelum menyimpan jika belum login', (
+    tester,
+  ) async {
+    final backend = FakeBackend(experiences: []);
+    await pumpForm(tester, backend: backend, token: null);
+    await fillRequired(tester);
+    await pickDay(tester, 'Tanggal Mulai', '10');
+    await tapVisible(tester, find.text('Masih berlangsung'));
+    await tapVisible(tester, find.text('Simpan'));
+
+    expect(find.byType(LoginScreen), findsOneWidget);
+    expect(backend.requests.where((r) => r.method == 'POST'), isEmpty);
+  });
+
+  testWidgets('status 401 menghapus sesi dan membuka halaman login', (
+    tester,
+  ) async {
+    final backend = FakeBackend(experiences: [])..forcedStatus = 401;
+    await pumpForm(tester, backend: backend);
+    await fillRequired(tester);
+    await pickDay(tester, 'Tanggal Mulai', '10');
+    await tapVisible(tester, find.text('Masih berlangsung'));
+    await tapVisible(tester, find.text('Simpan'));
+
+    expect(find.byType(LoginScreen), findsOneWidget);
+    expect(find.text('Sesi berakhir. Silakan login kembali.'), findsOneWidget);
+  });
+
+  testWidgets('mode edit mengisi form dan mengirim PATCH', (tester) async {
+    final backend = FakeBackend();
+    await pumpForm(
+      tester,
+      backend: backend,
+      form: ExperienceFormPage(
+        initial: Experience.fromJson(FakeBackend.sampleExperience()),
+      ),
+    );
+
+    expect(find.text('Edit Experience Form'), findsOneWidget);
+    expect(find.text('Internship'), findsOneWidget);
+    expect(find.text('10 Jan 2026'), findsOneWidget);
+
+    await tester.enterText(field('Organisasi'), 'Ristek');
+    await tapVisible(tester, find.text('Simpan'));
+
+    final patch = backend.requests.singleWhere((r) => r.method == 'PATCH');
+    expect(
+      patch.url.path,
+      '/api/v1/experiences/${FakeBackend.sampleExperience()['id']}/',
+    );
+    expect(jsonDecode(patch.body)['started_at'], '2026-01-10');
+    expect(backend.experiences.single['organization'], 'Ristek');
   });
 }
