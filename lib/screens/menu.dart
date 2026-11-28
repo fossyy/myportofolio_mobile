@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:myportofolio_mobile/screens/about_page.dart';
 import 'package:myportofolio_mobile/screens/education_form.dart';
+import 'package:myportofolio_mobile/screens/education_list_screen.dart';
 import 'package:myportofolio_mobile/screens/experience_form.dart';
+import 'package:myportofolio_mobile/screens/experience_list_screen.dart';
 import 'package:myportofolio_mobile/screens/project_form.dart';
 import 'package:myportofolio_mobile/screens/project_list_screen.dart';
 import 'package:myportofolio_mobile/widgets/left_drawer.dart';
@@ -29,16 +31,30 @@ class MyHomePage extends StatelessWidget {
       requiresAuth: true,
     ),
     ItemHomepage(
+      "Lihat Pengalaman",
+      Icons.work_history,
+      Colors.teal.shade700,
+      page: const ExperienceListScreen(),
+    ),
+    ItemHomepage(
       "Tambah Pengalaman",
       Icons.work,
       Colors.orange.shade900,
       page: const ExperienceFormPage(),
+      requiresAuth: true,
+    ),
+    ItemHomepage(
+      "Lihat Edukasi",
+      Icons.menu_book,
+      Colors.brown.shade600,
+      page: const EducationListScreen(),
     ),
     ItemHomepage(
       "Tambah Edukasi",
       Icons.school,
       Colors.purple.shade700,
       page: const EducationFormPage(),
+      requiresAuth: true,
     ),
     ItemHomepage("Logout", Icons.logout, Colors.red.shade700),
   ];
