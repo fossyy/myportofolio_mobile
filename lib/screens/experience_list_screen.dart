@@ -29,7 +29,7 @@ class _ExperienceListScreenState extends State<ExperienceListScreen> {
     setState(() {
       _experiencesFuture = future;
     });
-    await future;
+    await future.then<void>((_) {}, onError: (_) {});
   }
 
   Future<void> _openAndReload(Widget page) async {

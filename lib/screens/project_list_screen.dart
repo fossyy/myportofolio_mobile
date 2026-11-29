@@ -27,7 +27,7 @@ class _ProjectListScreenState extends State<ProjectListScreen> {
     setState(() {
       _projectsFuture = future;
     });
-    await future;
+    await future.then<void>((_) {}, onError: (_) {});
   }
 
   @override

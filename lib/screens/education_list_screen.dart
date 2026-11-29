@@ -29,7 +29,7 @@ class _EducationListScreenState extends State<EducationListScreen> {
     setState(() {
       _educationFuture = future;
     });
-    await future;
+    await future.then<void>((_) {}, onError: (_) {});
   }
 
   Future<void> _openAndReload(Widget page) async {
