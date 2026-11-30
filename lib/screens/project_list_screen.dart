@@ -3,6 +3,7 @@ import 'package:myportofolio_mobile/models/project.dart';
 import 'package:myportofolio_mobile/screens/project_detail_screen.dart';
 import 'package:myportofolio_mobile/services/api_client.dart';
 import 'package:myportofolio_mobile/widgets/left_drawer.dart';
+import 'package:myportofolio_mobile/widgets/list_states.dart';
 import 'package:provider/provider.dart';
 
 class ProjectListScreen extends StatefulWidget {
@@ -26,7 +27,7 @@ class _ProjectListScreenState extends State<ProjectListScreen> {
     setState(() {
       _projectsFuture = future;
     });
-    await future;
+    await future.then<void>((_) {}, onError: (_) {});
   }
 
   @override
@@ -45,44 +46,16 @@ class _ProjectListScreenState extends State<ProjectListScreen> {
             return const Center(child: CircularProgressIndicator());
           }
           if (snapshot.hasError) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'Failed to load projects: ${snapshot.error}',
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 12),
-                    ElevatedButton.icon(
-                      onPressed: _reload,
-                      icon: const Icon(Icons.refresh),
-                      label: const Text('Retry'),
-                    ),
-                  ],
-                ),
-              ),
+            return LoadErrorView(
+              message: 'Failed to load projects: ${snapshot.error}',
+              onRetry: _reload,
             );
           }
           final projects = snapshot.data ?? const <Project>[];
           if (projects.isEmpty) {
-            return RefreshIndicator(
+            return EmptyListView(
+              message: 'No projects found.',
               onRefresh: _reload,
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  return SingleChildScrollView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        minHeight: constraints.maxHeight,
-                      ),
-                      child: const Center(child: Text('No projects found.')),
-                    ),
-                  );
-                },
-              ),
             );
           }
           return RefreshIndicator(

@@ -1,13 +1,20 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:myportofolio_mobile/models/experience.dart';
+import 'package:myportofolio_mobile/services/api_client.dart';
+import 'package:myportofolio_mobile/services/auth_state.dart';
 import 'package:myportofolio_mobile/utils/date_format.dart';
 import 'package:myportofolio_mobile/utils/validators.dart';
+import 'package:myportofolio_mobile/widgets/auth_guard.dart';
 import 'package:myportofolio_mobile/widgets/left_drawer.dart';
 import 'package:myportofolio_mobile/widgets/summary_dialog.dart';
+import 'package:provider/provider.dart';
 
 class ExperienceFormPage extends StatefulWidget {
-  const ExperienceFormPage({super.key});
+  const ExperienceFormPage({this.initial, this.popOnSave = false, super.key});
+
+  final Experience? initial;
+  final bool popOnSave;
 
   @override
   State<ExperienceFormPage> createState() => _ExperienceFormPageState();
@@ -29,6 +36,31 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
   DateTime? _startedAt;
   DateTime? _endedAt;
   bool _isOngoing = false;
+  bool _isSubmitting = false;
+
+  bool get _isEditing => widget.initial != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = widget.initial;
+    if (initial == null) return;
+    _titleController.text = initial.title;
+    _organizationController.text = initial.organization;
+    _descriptionController.text = initial.description;
+    _projectController.text = initial.project;
+    _technologiesController.text = initial.technologies;
+    _thumbnailController.text = initial.thumbnail;
+    _category = Experience.categories.containsKey(initial.category)
+        ? initial.category
+        : Experience.defaultCategory;
+    _startedAt = initial.startedAt;
+    _startedAtController.text = formatDate(initial.startedAt);
+    final endedAt = initial.endedAt;
+    _endedAt = endedAt;
+    _endedAtController.text = endedAt == null ? '' : formatDate(endedAt);
+    _isOngoing = initial.isOngoing;
+  }
 
   @override
   void dispose() {
@@ -146,6 +178,11 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
       return;
     }
 
+    final loggedIn = await ensureLoggedIn(context);
+    if (!loggedIn || !mounted) return;
+    final token = context.read<AuthState>().token;
+    if (token == null) return;
+
     final experience = Experience(
       title: _titleController.text.trim(),
       organization: _organizationController.text.trim(),
@@ -158,25 +195,54 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
       endedAt: _isOngoing ? null : _endedAt,
     );
 
-    String orDash(String value) => value.isEmpty ? '-' : value;
+    setState(() {
+      _isSubmitting = true;
+    });
 
-    await showSummaryDialog(
-      context: context,
-      title: 'Pengalaman berhasil disimpan!',
-      entries: {
-        'Judul': experience.title,
-        'Organisasi': experience.organization,
-        'Kategori': experience.categoryLabel,
-        'Deskripsi': experience.description,
-        'Proyek': orDash(experience.project),
-        'Teknologi': orDash(experience.tags.join(', ')),
-        'Thumbnail': orDash(experience.thumbnail),
-        'Periode': experience.period,
-      },
-    );
+    try {
+      final apiClient = context.read<ApiClient>();
+      final id = widget.initial?.id;
+      final saved = id == null
+          ? await apiClient.createExperience(experience, token: token)
+          : await apiClient.updateExperience(id, experience, token: token);
+      if (!mounted) return;
 
-    if (mounted) {
-      _resetForm();
+      setState(() {
+        _isSubmitting = false;
+      });
+
+      String orDash(String value) => value.isEmpty ? '-' : value;
+
+      await showSummaryDialog(
+        context: context,
+        title: 'Pengalaman berhasil disimpan!',
+        entries: {
+          'Judul': saved.title,
+          'Organisasi': saved.organization,
+          'Kategori': saved.categoryLabel,
+          'Deskripsi': saved.description,
+          'Proyek': orDash(saved.project),
+          'Teknologi': orDash(saved.tags.join(', ')),
+          'Thumbnail': orDash(saved.thumbnail),
+          'Periode': saved.period,
+        },
+      );
+      if (!mounted) return;
+
+      if (widget.popOnSave) {
+        Navigator.pop(context, true);
+      } else {
+        _resetForm();
+      }
+    } catch (error) {
+      if (!mounted) return;
+      await handleApiError(context, error, action: 'menyimpan pengalaman');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+        });
+      }
     }
   }
 
@@ -186,9 +252,9 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text(
-          'Add Experience Form',
-          style: TextStyle(fontWeight: FontWeight.bold),
+        title: Text(
+          _isEditing ? 'Edit Experience Form' : 'Add Experience Form',
+          style: const TextStyle(fontWeight: FontWeight.bold),
         ),
         backgroundColor: colorScheme.primary,
         foregroundColor: Colors.white,
@@ -357,8 +423,17 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
                         foregroundColor: Colors.white,
                         minimumSize: const Size.fromHeight(48.0),
                       ),
-                      onPressed: _submit,
-                      child: const Text('Simpan'),
+                      onPressed: _isSubmitting ? null : _submit,
+                      child: _isSubmitting
+                          ? const SizedBox(
+                              height: 20,
+                              width: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Text('Simpan'),
                     ),
                   ],
                 ),

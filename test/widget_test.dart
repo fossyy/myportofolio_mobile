@@ -18,7 +18,9 @@ import 'package:myportofolio_mobile/widgets/project_card.dart';
 const cardNames = [
   'Lihat Portofolio',
   'Tambah Proyek',
+  'Lihat Pengalaman',
   'Tambah Pengalaman',
+  'Lihat Edukasi',
   'Tambah Edukasi',
   'Logout',
 ];
@@ -91,7 +93,7 @@ void main() {
     expect(find.text('2506656545'), findsOneWidget);
     expect(find.text('Bagas Aulia Rezki'), findsOneWidget);
     expect(find.text('PBP E'), findsOneWidget);
-    expect(find.byType(ItemCard), findsNWidgets(5));
+    expect(find.byType(ItemCard), findsNWidgets(cardNames.length));
     for (final name in cardNames) {
       expect(find.text(name), findsOneWidget);
     }
@@ -232,12 +234,15 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Logout'), findsWidgets);
 
+      await tester.ensureVisible(find.widgetWithText(ListTile, 'Logout'));
+      await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(ListTile, 'Logout'));
       await tester.pumpAndSettle();
       expect(find.text('Berhasil logout.'), findsOneWidget);
 
       await tester.tap(find.byIcon(Icons.menu));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.widgetWithText(ListTile, 'Login'));
       expect(find.widgetWithText(ListTile, 'Login'), findsOneWidget);
     },
   );
@@ -245,7 +250,9 @@ void main() {
   testWidgets(
     'drawer membuka form pengalaman dan edukasi serta kembali ke Home',
     (tester) async {
-      await tester.pumpWidget(MyApp(apiClient: buildMockApiClient()));
+      await tester.pumpWidget(
+        MyApp(apiClient: buildMockApiClient(), initialToken: 'test-token'),
+      );
 
       await tester.tap(find.byIcon(Icons.menu));
       await tester.pumpAndSettle();

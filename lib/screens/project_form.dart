@@ -84,35 +84,9 @@ class _ProjectFormPageState extends State<ProjectFormPage> {
       );
       if (!mounted) return;
       _resetForm();
-    } on ApiException catch (error) {
-      if (!mounted) return;
-      if (error.statusCode == 401) {
-        await context.read<AuthState>().logout();
-        if (!mounted) return;
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            const SnackBar(
-              content: Text('Sesi berakhir. Silakan login kembali.'),
-            ),
-          );
-        await ensureLoggedIn(context);
-        return;
-      }
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text('Gagal menyimpan proyek (${error.statusCode}).'),
-          ),
-        );
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(content: Text('Gagal menyimpan proyek: $error')),
-        );
+      await handleApiError(context, error, action: 'menyimpan proyek');
     } finally {
       if (mounted) {
         setState(() {
